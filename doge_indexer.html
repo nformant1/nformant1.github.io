@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Doge Indexer · Status & database</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐕</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#EEF1F5; --surface:#FFFFFF; --ink:#16212E; --muted:#5B6878; --line:#D5DCE5;
+  --gold:#B8901A; --ok:#1F8A5B; --warn:#C27C0E; --bad:#C2413A; --code:#F5F7FA;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#111A24;--surface:#18232F;--ink:#E4EAF1;--muted:#93A1B2;--line:#2A3949;
+    --gold:#E2BC4A;--ok:#4CC28A;--warn:#E6A33A;--bad:#EE6F66;--code:#131D28;color-scheme:dark;}
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--sans);
+  padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+h1{font-size:1.25rem;margin:0;font-weight:700;letter-spacing:-.01em}
+h1 span{color:var(--gold)}
+.host{color:var(--muted);font:13px var(--mono);word-break:break-all}
+h2{font-size:1.05rem;margin:0 0 12px;font-weight:600}
+
+/* Hero: der Herzschlag */
+.pulse{margin:28px 0 24px;display:grid;grid-template-columns:auto 1fr;gap:26px;align-items:center;
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:26px 28px}
+.beat{width:84px;height:84px;position:relative}
+.beat i{position:absolute;inset:22px;border-radius:50%;background:var(--state,var(--muted))}
+.beat b{position:absolute;inset:0;border-radius:50%;border:3px solid var(--state,var(--muted));opacity:0}
+.beat.tick b{animation:ring 1.4s ease-out}
+@keyframes ring{0%{transform:scale(.45);opacity:.9}100%{transform:scale(1);opacity:0}}
+@media (prefers-reduced-motion:reduce){.beat.tick b{animation:none}}
+.verdict{font-size:clamp(1.7rem,4.5vw,2.6rem);font-weight:700;line-height:1.1;letter-spacing:-.02em;margin:0;color:var(--state,var(--ink))}
+.since{margin:6px 0 0;color:var(--muted);font-size:1.02rem}
+.since strong{color:var(--ink);font-variant-numeric:tabular-nums}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1px;background:var(--line);
+  border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.cell{background:var(--surface);padding:16px 18px;min-width:0}
+.cell dt{color:var(--muted);font-size:.85rem}
+.cell dd{margin:2px 0 0;font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cell dd small{display:block;font-size:.82rem;font-weight:400;color:var(--muted)}
+.hash{font:500 .82rem/1.4 var(--mono)}
+.hash a{color:var(--ink)}
+.age-ok{color:var(--ok)}.age-warn{color:var(--warn)}.age-bad{color:var(--bad)}
+.spark{grid-column:1/-1}
+.spark svg{width:100%;height:70px;display:block;margin-top:6px}
+
+section.browser{margin-top:36px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pathbox{flex:1 1 260px;display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--code)}
+.pathbox span{padding:9px 4px 9px 12px;color:var(--muted);font:14px var(--mono)}
+.pathbox input{flex:1;border:0;background:transparent;color:var(--ink);font:14px var(--mono);padding:9px 10px 9px 0;min-width:0}
+.pathbox input:focus{outline:none}
+.pathbox:focus-within{outline:2px solid var(--gold);outline-offset:1px}
+button,label.chk{font:500 14px var(--sans);border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 14px;cursor:pointer}
+button.primary{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+button:focus-visible,label.chk:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+label.chk{display:inline-flex;gap:6px;align-items:center}
+.crumbs{margin:14px 0 6px;font:13px var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.crumbs a{color:var(--ink);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.msg{padding:12px 14px;border-radius:8px;background:var(--code);color:var(--muted);font-size:.92rem;margin-top:8px}
+.msg.err{color:var(--bad)}
+.tree{font:13.5px/1.7 var(--mono);overflow-x:auto;margin-top:6px;padding:8px 0}
+.tree ul{list-style:none;margin:0;padding-left:20px;border-left:1px dashed var(--line)}
+.tree>ul{border:0;padding-left:0}
+.tree li{white-space:nowrap}
+.k{color:var(--gold);cursor:pointer;background:none;border:0;padding:0;font:inherit}
+.k:hover{text-decoration:underline}
+.tog{display:inline-block;width:16px;color:var(--muted);cursor:pointer;background:none;border:0;padding:0;font:inherit}
+.v-s{color:var(--ok)}.v-n{color:var(--ink)}.v-b{color:var(--warn)}.v-z{color:var(--muted)}
+.hint{color:var(--muted);font-family:var(--sans);font-size:12px;margin-left:8px}
+pre.raw{background:var(--code);border-radius:8px;padding:14px;overflow:auto;font:13px/1.5 var(--mono);max-height:520px;margin-top:8px}
+footer{margin-top:28px;color:var(--muted);font-size:.85rem}
+@media (max-width:560px){.pulse{grid-template-columns:1fr;gap:14px;padding:20px}.beat{width:64px;height:64px}.beat i{inset:17px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Doge <span>Indexer</span></h1>
+    <div class="host" id="host"></div>
+  </header>
+
+  <div class="pulse" id="pulse">
+    <div class="beat" id="beat"><b></b><i></i></div>
+    <div>
+      <p class="verdict" id="verdict">Connecting …</p>
+      <p class="since" id="since">Waiting for the first data from <code>/status</code>.</p>
+    </div>
+  </div>
+
+  <dl class="grid" id="facts"></dl>
+
+  <section class="browser">
+    <h2>Browse the database</h2>
+    <div class="bar">
+      <div class="pathbox"><span>/</span><input id="path" value="status" spellcheck="false" autocomplete="off" aria-label="Database path"></div>
+      <button class="primary" id="load">Load</button>
+      <label class="chk"><input type="checkbox" id="live"> Live</label>
+      <button id="rawBtn">Raw JSON</button>
+    </div>
+    <div class="crumbs" id="crumbs"></div>
+    <div id="out"></div>
+  </section>
+
+  <footer id="foot">Data is read directly from the Firebase Realtime Database. Paths without read access show “No access”.</footer>
+</div>
+
+<script>
+// ---------- Configuration ----------
+// Optional override via URL: ?db=https://other-db.firebasedatabase.app
+const DB = (new URLSearchParams(location.search).get("db") ||
+  "https://doge-indexer-default-rtdb.europe-west1.firebasedatabase.app").replace(/\/+$/,"");
+const EXPLORER = h => "https://blockchair.com/dogecoin/block/" + h;
+
+const $ = id => document.getElementById(id);
+$("host").textContent = DB.replace(/^https?:\/\//,"");
+
+// ---------- Helpers ----------
+const nf = new Intl.NumberFormat("en-US");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nowS = () => Date.now()/1000;
+function ago(sec){
+  if (sec == null || isNaN(sec)) return "–";
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return sec + " s";
+  if (sec < 3600) return Math.floor(sec/60) + " min " + (sec%60) + " s";
+  if (sec < 86400) return Math.floor(sec/3600) + " h " + Math.floor(sec%3600/60) + " min";
+  return Math.floor(sec/86400) + " days";
+}
+const fmtTime = s => new Date(s*1000).toLocaleString("en-US");
+function bytes(b){ if(b==null)return "–"; return b<1024? b+" B" : b<1048576? (b/1024).toFixed(1)+" KB" : (b/1048576).toFixed(2)+" MB"; }
+function tsHint(v){
+  if (typeof v !== "number") return "";
+  if (v > 1e9 && v < 4e9) return fmtTime(v);
+  if (v > 1e12 && v < 4e12) return fmtTime(v/1000);
+  return "";
+}
+function setAt(obj, path, val){
+  const parts = path.split("/").filter(Boolean);
+  if (!parts.length) return val;
+  obj = (obj && typeof obj === "object") ? obj : {};
+  let o = obj;
+  parts.slice(0,-1).forEach(p => { if (typeof o[p] !== "object" || o[p] === null) o[p] = {}; o = o[p]; });
+  const last = parts[parts.length-1];
+  if (val === null) delete o[last]; else o[last] = val;
+  return obj;
+}
+async function getJSON(path, shallow){
+  const r = await fetch(DB + "/" + path.replace(/^\/+/,"") + ".json" + (shallow ? "?shallow=true" : ""));
+  const j = await r.json().catch(() => null);
+  if (!r.ok || (j && j.error)) throw new Error(j && j.error ? j.error : "HTTP " + r.status);
+  return j;
+}
+
+// Shallow queries truncate every child to "true". For small levels we fetch the children too,
+// so leaf values show directly; subtrees stay "true" and load when expanded.
+async function getLevel(path){
+  const d = await getJSON(path, true);
+  if (!d || typeof d !== "object") return d;
+  const keys = Object.keys(d);
+  if (keys.length <= 60){
+    await Promise.all(keys.map(async k => {
+      try { const v = await getJSON((path ? path + "/" : "") + k, true);
+        d[k] = (v && typeof v === "object") ? true : v; } catch(e){}
+    }));
+  }
+  return d;
+}
+
+// ---------- Status (live via Server-Sent Events, polling as fallback) ----------
+let status = null, lastChange = null, history = [];
+
+function onStatus(){
+  lastChange = Date.now();
+  if (status && typeof status.mempool_txs === "number"){
+    history.push({t: nowS(), v: status.mempool_txs});
+    if (history.length > 120) history.shift();
+  }
+  const beat = $("beat"); beat.classList.remove("tick"); void beat.offsetWidth; beat.classList.add("tick");
+  render();
+}
+
+function connectStatus(){
+  if (!("EventSource" in window)) return poll();
+  const es = new EventSource(DB + "/status.json");
+  const handle = kind => e => {
+    const {path, data} = JSON.parse(e.data);
+    if (kind === "put") status = setAt(status, path, data);
+    else for (const k in data) status = setAt(status, (path + "/" + k).replace(/^\/+/,""), data[k]);
+    onStatus();
+  };
+  es.addEventListener("put", handle("put"));
+  es.addEventListener("patch", handle("patch"));
+  es.addEventListener("cancel", () => { es.close(); poll(); });
+  es.onerror = () => { if (es.readyState === 2) poll(); };
+}
+let polling = false;
+function poll(){
+  if (polling) return; polling = true;
+  const go = async () => {
+    try { status = await getJSON("status"); onStatus(); }
+    catch(e){ $("verdict").textContent = "No connection"; $("since").textContent = "Could not read /status: " + e.message; }
+  };
+  go(); setInterval(go, 10000);
+}
+
+function render(){
+  if (!status) return;
+  const s = status, n = nowS();
+  const interval = s.mempool_interval_s || 10;
+  // Data age: Firebase server time of the last write (more reliable than the Pi clock)
+  const writeAge = s.server_time ? n - s.server_time/1000 : n - (s.last_mempool_sync || 0);
+  const blockUpAge = s.last_block_upload ? n - s.last_block_upload : null;
+  const tipAge = s.tip_time ? n - s.tip_time : null;
+
+  let state, word;
+  if (writeAge <= interval*3) { state = "var(--ok)"; word = "Up to date"; }
+  else if (writeAge <= 180)   { state = "var(--warn)"; word = "Lagging"; }
+  else                        { state = "var(--bad)"; word = "Indexer offline?"; }
+  $("pulse").style.setProperty("--state", state);
+  $("verdict").textContent = word;
+  $("since").innerHTML = `Last write <strong>${ago(writeAge)}</strong> ago` +
+    (blockUpAge != null ? `, last block uploaded <strong>${ago(blockUpAge)}</strong> ago` : "") + ".";
+
+  const cls = (a, ok, warn) => a == null ? "" : a <= ok ? "age-ok" : a <= warn ? "age-warn" : "age-bad";
+  const skew = (s.pi_time && s.server_time) ? s.pi_time - s.server_time/1000 : null;
+  const cells = [
+    ["Block height (tip)", s.tip_height != null ? nf.format(s.tip_height) : "–",
+      tipAge != null ? `<small class="${cls(tipAge,180,900)}">Block mined ${ago(tipAge)} ago</small>` : ""],
+    ["Tip hash", s.tip_hash ? `<span class="hash"><a href="${EXPLORER(s.tip_hash)}" target="_blank" rel="noopener">${esc(s.tip_hash)}</a></span>` : "–", ""],
+    ["Stored blocks", s.blocks_kept != null ? nf.format(s.blocks_kept) : "–",
+      s.oldest_height != null ? `<small>Height ${nf.format(s.oldest_height)} to ${nf.format(s.tip_height ?? 0)}</small>` : ""],
+    ["Mempool", s.mempool_txs != null ? nf.format(s.mempool_txs) + " Tx" : "–", `<small>${bytes(s.mempool_bytes)}, syncs every ${interval} s</small>`],
+    ["Last mempool sync", s.last_mempool_sync ? `<span class="${cls(n - s.last_mempool_sync, interval*3, 180)}">${ago(n - s.last_mempool_sync)} ago</span>` : "–",
+      s.mempool_sync_ms != null ? `<small>took ${s.mempool_sync_ms} ms</small>` : ""],
+    ["Last block upload", blockUpAge != null ? `<span class="${cls(blockUpAge,180,900)}">${ago(blockUpAge)} ago</span>` : "–",
+      s.last_upload_ms != null ? `<small>took ${s.last_upload_ms} ms</small>` : ""],
+    ["Pi temperature", s.pi_temp_c != null ? `<span class="${s.pi_temp_c < 60 ? "age-ok" : s.pi_temp_c < 75 ? "age-warn" : "age-bad"}">${s.pi_temp_c.toFixed(1)} °C</span>` : "–", ""],
+    ["Indexer version", s.indexer_version ? esc(s.indexer_version) : "–",
+      skew != null ? `<small>Pi clock is ${Math.abs(skew).toFixed(1)} s off from Firebase</small>` : ""],
+  ];
+  let html = cells.map(([t,v,x]) => `<div class="cell"><dt>${t}</dt><dd>${v}${x}</dd></div>`).join("");
+  if (history.length > 1){
+    const vs = history.map(h => h.v), max = Math.max(...vs), min = Math.min(...vs), span = (max-min) || 1;
+    const pts = history.map((h,i) => `${(i/(history.length-1))*1000},${64 - ((h.v-min)/span)*56}`).join(" ");
+    html += `<div class="cell spark"><dt>Mempool transactions since this page opened (${min}–${max})</dt>
+      <svg viewBox="0 0 1000 70" preserveAspectRatio="none" aria-hidden="true">
+      <polyline points="${pts}" fill="none" stroke="var(--gold)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></div>`;
+  }
+  $("facts").innerHTML = html;
+}
+setInterval(render, 1000);
+connectStatus();
+
+// ---------- Database browser ----------
+let current = "", currentData = null, showRaw = false, liveES = null;
+
+function crumbs(path){
+  const parts = path.split("/").filter(Boolean);
+  let acc = "", out = `<a data-p="">root</a>`;
+  parts.forEach(p => { acc += (acc ? "/" : "") + p; out += ` / <a data-p="${esc(acc)}">${esc(p)}</a>`; });
+  $("crumbs").innerHTML = out;
+}
+$("crumbs").addEventListener("click", e => { if (e.target.dataset.p !== undefined) open(e.target.dataset.p); });
+
+function leaf(v){
+  if (v === null) return `<span class="v-z">null</span>`;
+  if (typeof v === "string") return `<span class="v-s">"${esc(v.length > 200 ? v.slice(0,200) + "…" : v)}"</span>`;
+  if (typeof v === "boolean") return `<span class="v-b">${v}</span>`;
+  const h = tsHint(v);
+  return `<span class="v-n">${v}</span>${h ? `<span class="hint">${h}</span>` : ""}`;
+}
+
+// Builds one level. "true" values from shallow queries are subtrees that load when expanded.
+function nodeList(obj, base, shallowMode){
+  const keys = Object.keys(obj);
+  const MAX = 500;
+  let html = "<ul>";
+  keys.slice(0, MAX).forEach(k => {
+    const v = obj[k], p = base ? base + "/" + k : k;
+    const isObj = v && typeof v === "object";
+    const lazy = shallowMode && v === true;
+    if (isObj || lazy){
+      html += `<li><button class="tog" data-p="${esc(p)}" data-lazy="${lazy?1:0}" aria-expanded="false">▸</button><button class="k" data-open="${esc(p)}">${esc(k)}</button>` +
+        (isObj ? `<span class="hint">${Object.keys(v).length} entries</span><div hidden>${nodeList(v, p, false)}</div>` : `<div hidden></div>`) + `</li>`;
+    } else {
+      html += `<li><span class="k" style="cursor:default">${esc(k)}</span>: ${leaf(v)}</li>`;
+    }
+  });
+  if (keys.length > MAX) html += `<li class="hint">… ${keys.length - MAX} more keys hidden</li>`;
+  return html + "</ul>";
+}
+
+$("out").addEventListener("click", async e => {
+  const o = e.target.closest("[data-open]");
+  if (o) return open(o.dataset.open);
+  const t = e.target.closest(".tog");
+  if (!t) return;
+  const box = t.parentElement.querySelector(":scope > div");
+  const opening = box.hidden;
+  if (opening && t.dataset.lazy === "1" && !box.dataset.loaded){
+    box.innerHTML = `<div class="hint">loading …</div>`; box.hidden = false;
+    try {
+      const d = await getLevel(t.dataset.p);
+      box.innerHTML = d && typeof d === "object" ? nodeList(d, t.dataset.p, true) : `<ul><li>${leaf(d)}</li></ul>`;
+      // shallow returns real values for leaves, "true" for subtrees
+      box.dataset.loaded = 1;
+    } catch(err){ box.innerHTML = `<div class="msg err">${err.message === "Permission denied" ? "No access to this path" : esc(err.message)}</div>`; }
+  }
+  box.hidden = !opening;
+  t.textContent = opening ? "▾" : "▸";
+  t.setAttribute("aria-expanded", opening);
+});
+
+function draw(){
+  const out = $("out");
+  if (currentData === undefined) return;
+  if (showRaw){ out.innerHTML = `<pre class="raw">${esc(JSON.stringify(currentData, null, 2))}</pre>`; return; }
+  if (currentData === null){ out.innerHTML = `<div class="msg">There is no data at this path.</div>`; return; }
+  if (typeof currentData !== "object"){ out.innerHTML = `<div class="tree"><ul><li>${leaf(currentData)}</li></ul></div>`; return; }
+  out.innerHTML = `<div class="tree">${nodeList(currentData, current, liveES ? false : true)}</div>`;
+}
+
+async function open(path){
+  path = path.replace(/^\/+|\/+$/g,"");
+  current = path; $("path").value = path; crumbs(path);
+  history_replace(path);
+  stopLive();
+  if ($("live").checked) return startLive();
+  $("out").innerHTML = `<div class="msg">loading …</div>`;
+  try { currentData = await getLevel(path); draw(); }
+  catch(e){
+    currentData = undefined;
+    $("out").innerHTML = e.message === "Permission denied"
+      ? `<div class="msg err">No access to <code>/${esc(path)}</code>. The Firebase rules don’t allow public reads here.</div>`
+      : `<div class="msg err">Error: ${esc(e.message)}</div>`;
+  }
+}
+function startLive(){
+  currentData = null;
+  liveES = new EventSource(DB + "/" + current + ".json");
+  const apply = kind => ev => {
+    const {path, data} = JSON.parse(ev.data);
+    if (kind === "put") currentData = setAt(currentData, path, data);
+    else for (const k in data) currentData = setAt(currentData, (path + "/" + k), data[k]);
+    draw();
+  };
+  liveES.addEventListener("put", apply("put"));
+  liveES.addEventListener("patch", apply("patch"));
+  liveES.addEventListener("cancel", () => { $("out").innerHTML = `<div class="msg err">No access to <code>/${esc(current)}</code>.</div>`; stopLive(); });
+  liveES.onerror = () => { if (liveES && liveES.readyState === 2){ $("out").innerHTML = `<div class="msg err">Live connection lost.</div>`; } };
+}
+function stopLive(){ if (liveES){ liveES.close(); liveES = null; } }
+function history_replace(p){ try { const u = new URL(location); u.hash = p; window.history.replaceState(null, "", u); } catch(e){} }
+
+$("load").onclick = () => open($("path").value);
+$("path").addEventListener("keydown", e => { if (e.key === "Enter") open($("path").value); });
+$("live").onchange = () => open(current);
+$("rawBtn").onclick = () => { showRaw = !showRaw; $("rawBtn").textContent = showRaw ? "Tree view" : "Raw JSON"; draw(); };
+
+open(decodeURIComponent(location.hash.slice(1)) || "status");
+</script>
+</body>
+</html>
