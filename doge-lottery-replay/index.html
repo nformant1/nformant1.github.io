@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dogecoin Lottery Replay: what could block N have paid?</title>
+<meta name="description" content="Re-compute Dogecoin's random block rewards (blocks 1 to 144,999) in your browser, from the previous block hash.">
+<meta property="og:title" content="Dogecoin Lottery Replay">
+<meta property="og:description" content="For 100 days every Dogecoin block was a lottery ticket worth 2 to 1,000,000 DOGE. Re-compute any draw in your browser.">
+<style>
+:root{color-scheme:light;--bg:#fbfaf6;--surface:#fff;--ink:#191919;--muted:#666;--line:#e6e2d6;--gold:#c2a633;--gold-ink:#7a6410;--blue:#257de0;--code:#f4f1e8;--bad:#b03a2e}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#141412;--surface:#1c1c1a;--ink:#efefef;--muted:#9c9c9c;--line:#33322d;--gold:#d4b440;--gold-ink:#e3c75a;--blue:#338ced;--code:#24231f;--bad:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:40px 20px 60px}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:0 0 8px}
+.lede{color:var(--muted);margin:0 0 24px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input{font:600 20px ui-monospace,Consolas,monospace;width:170px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+button{font:inherit;border:1px solid var(--ink);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:10px;cursor:pointer}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.chips button{background:var(--surface);color:var(--ink);border-color:var(--line);padding:5px 10px;font-size:13px}
+.result{font-size:clamp(34px,8vw,52px);font-weight:800;letter-spacing:-.02em;color:var(--gold-ink);margin:6px 0 0}
+.sub{color:var(--muted);font-size:14px}
+ol{padding-left:22px;margin:8px 0 0} ol li{margin:10px 0}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+code{background:var(--code);padding:1px 6px;border-radius:5px;font-size:.92em}
+.seed{background:var(--gold);color:#191919;padding:1px 3px;border-radius:4px}
+.under{border-left:4px solid var(--blue);padding:10px 14px;background:var(--code);border-radius:8px;margin-top:14px}
+.err{color:var(--bad)}
+a{color:var(--blue)}
+details{margin-top:6px} summary{cursor:pointer;color:var(--muted)}
+textarea{width:100%;font:13px ui-monospace,Consolas,monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+footer{color:var(--muted);font-size:13px;margin-top:28px}
+</style>
+</head>
+<body>
+<main>
+<h1>Dogecoin Lottery Replay</h1>
+<p class="lede">From 8 Dec 2013 to 17 Mar 2014, every Dogecoin block paid a <b>random</b> reward between 2 and 1,000,000 DOGE (500,000 after block 100,000). The draw is computed from the previous block's hash, so anyone can re-compute it. Pick a block from 1 to 144,999.</p>
+
+<div class="card">
+<form class="row" id="f"><input id="h" type="number" min="1" max="144999" inputmode="numeric" aria-label="Block height"><button>Replay draw</button></form>
+<div class="chips">
+<button data-h="2212">2,212 · claimed 10,000</button>
+<button data-h="11756">11,756 · jackpot</button>
+<button data-h="129756">129,756 · 2 DOGE</button>
+<button data-h="144999">144,999 · last draw</button>
+</div>
+</div>
+
+<div class="card" id="out" hidden></div>
+
+<div class="card">
+<b>Don't trust, verify</b>
+<p class="sub" style="margin:6px 0 0">This page ships a list of the seed characters for every block. To check it independently, paste any block hash below: it will be fed into the exact same formula. With your own node: <code>dogecoin-cli getblockhash &lt;N-1&gt;</code>.</p>
+<details><summary>Compute from a hash I paste</summary>
+<p class="sub">Hash of block N−1, and N:</p>
+<textarea id="ph" rows="2" spellcheck="false" placeholder="64 hex characters"></textarea>
+<div class="row" style="margin-top:8px"><input id="pn" type="number" min="1" max="144999" placeholder="N" style="width:130px;font-size:16px"><button id="pb" type="button">Compute</button></div>
+<div id="pout" class="sub" style="margin-top:8px"></div>
+</details>
+</div>
+
+<footer>The formula, from Dogecoin Core's <code>src/dogecoin.cpp</code>: seed = hex characters 8–14 of the previous block hash; reward = 1 + boost::mt19937(seed) → uniform_int(1, max−1), with max = 1,000,000 &gt;&gt; (height / 100,000). Fixed rewards started at block 145,000 (<a href="https://github.com/dogecoin/dogecoin/commit/09fc779c79edc6175715e3807545266fbe7e0857">Dogecoin 1.6</a>). Block data shown on SoChain.</footer>
+</main>
+<script src="data.js"></script>
+<script>
+const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+function draw(seed,h){const mx=(1000000>>Math.floor(h/100000))-1,rng=mx-1,br=0xffffffff;let b=Math.floor(br/(rng+1));if(br%(rng+1)===rng)b++;
+ // boost rejects draws above the range and draws again; this practically never triggers, but we handle it
+ const mt=new Uint32Array(624);mt[0]=seed>>>0;for(let i=1;i<624;i++){const p=mt[i-1]^(mt[i-1]>>>30);mt[i]=(Math.imul(1812433253,p)+i)>>>0}let idx=624;
+ const next=()=>{if(idx>=624){for(let k=0;k<624;k++){const y=(mt[k]&0x80000000)|(mt[(k+1)%624]&0x7fffffff);mt[k]=(mt[(k+397)%624]^(y>>>1)^((y&1)?0x9908b0df:0))>>>0}idx=0}let y=mt[idx++];y^=y>>>11;y^=(y<<7)&0x9d2c5680;y^=(y<<15)&0xefc60000;y^=y>>>18;return y>>>0};
+ for(;;){const r=Math.floor(next()/b);if(r<=rng)return{reward:1+r+1,max:mx+1}}}
+const sochain=n=>`https://sochain.com/doge/block/${n}`;
+function show(h){const out=document.getElementById('out');
+ if(!(h>=1&&h<=144999)){out.hidden=false;out.innerHTML='<p class="err">Pick a block from 1 to 144,999. From block 145,000 on, rewards were fixed.</p>';return}
+ const seedHex=SEEDS.substr((h-1)*7,7),seed=parseInt(seedHex,16),{reward,max}=draw(seed,h),u=UNDER[h];
+ out.hidden=false;
+ out.innerHTML=`<div class="sub">Block ${fmt(h)} could pay the miner</div>
+ <div class="result">${fmt(reward)} DOGE</div>
+ <div class="sub">plus transaction fees. Possible range: 2 to ${fmt(max)} DOGE.</div>
+ ${u?`<div class="under"><b>This miner only claimed ${fmt(u[0])} DOGE.</b> The other ${fmt(reward-u[0])} DOGE were never created: the rules cap what a block may create, but a miner can always take less. Check the “Miner's pay” on <a href="${sochain(h)}">SoChain</a>.</div>`:''}
+ <ol>
+ <li>Open the hash of the previous block, <a href="${sochain(h-1)}">block ${fmt(h-1)}</a>. Characters 8 to 14 are <span class="mono seed">${seedHex}</span>.</li>
+ <li>As a number, that's the seed <span class="mono">${fmt(seed)}</span>.</li>
+ <li>A Mersenne Twister started with that seed draws a number from 1 to ${fmt(max-1)}. Add 1: <b>${fmt(reward)} DOGE</b>.</li>
+ <li>Compare with what the miner actually took: “Miner's pay” on <a href="${sochain(h)}">block ${fmt(h)}</a> (reward + fees).</li>
+ </ol>`;
+ if(location.hash!=='#'+h)history.replaceState(null,'','#'+h);document.getElementById('h').value=h}
+document.getElementById('f').onsubmit=e=>{e.preventDefault();show(+document.getElementById('h').value)};
+document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>show(+b.dataset.h));
+document.getElementById('pb').onclick=()=>{const p=document.getElementById('ph').value.trim().toLowerCase(),n=+document.getElementById('pn').value,o=document.getElementById('pout');
+ if(!/^[0-9a-f]{64}$/.test(p)||!(n>=1&&n<=144999)){o.innerHTML='<span class="err">Need a 64-character hash and N from 1 to 144,999.</span>';return}
+ const s=p.slice(7,14),r=draw(parseInt(s,16),n);o.innerHTML=`Seed <span class="mono seed">${s}</span> → block ${fmt(n)} reward: <b>${fmt(r.reward)} DOGE</b>`};
+const start=parseInt(location.hash.slice(1),10);show(start>=1?start:2212);
+addEventListener('hashchange',()=>{const n=parseInt(location.hash.slice(1),10);if(n)show(n)});
+</script>
+</body>
+</html>
